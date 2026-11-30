@@ -72,6 +72,32 @@ jobs:
             --set-secrets STREAMLIT_SECRETS_TOML=streamlit-secrets-toml:latest \
             --quiet
 
+          gcloud run jobs deploy campaign-alert-chain \
+            --project ops-control-center-503319 \
+            --region australia-southeast1 \
+            --image "$IMAGE" \
+            --service-account acquire-ops-runner@ops-control-center-503319.iam.gserviceaccount.com \
+            --command python \
+            --args scripts/run_campaign_alert_chain.py \
+            --task-timeout 5400 \
+            --max-retries 1 \
+            --set-env-vars BQ_PROJECT_ID=sm-test-391201,BQ_DATASET=supermetrics_data,BQ_SYNC_BILLING_PROJECT=sm-test-391201,BQ_SYNC_SOURCE_PROJECT=sm-storage-628074,BQ_SYNC_SOURCE_DATASET=Supermetrics,BQ_SYNC_SOURCE_LOCATION=europe-west1,BQ_SYNC_DESTINATION_LOCATION=US,ALERT_FORCE_RUN=true \
+            --set-secrets STREAMLIT_SECRETS_TOML=streamlit-secrets-toml:latest \
+            --quiet
+
+          gcloud run jobs deploy qa-video-on-trademe \
+            --project ops-control-center-503319 \
+            --region australia-southeast1 \
+            --image "$IMAGE" \
+            --service-account acquire-ops-runner@ops-control-center-503319.iam.gserviceaccount.com \
+            --command python \
+            --args scripts/load_qa_video_on_trademe.py \
+            --task-timeout 1800 \
+            --max-retries 2 \
+            --set-env-vars BQ_PROJECT_ID=sm-test-391201,BQ_DATASET=supermetrics_data,QA_TRADEME_VIDEO_FORCE_RUN=true \
+            --set-secrets STREAMLIT_SECRETS_TOML=streamlit-secrets-toml:latest \
+            --quiet
+
           gcloud run jobs deploy qa-missing-inclusion-list \
             --project ops-control-center-503319 \
             --region australia-southeast1 \

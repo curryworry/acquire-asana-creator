@@ -20,6 +20,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from api.config import get_secret
 from gmail_client import GmailInboxClient
 
 ALERT_TYPE_NOT_LIVE = "NOT_LIVE"
@@ -30,7 +31,10 @@ OPS_DASHBOARD_URL = "https://ops.acquire.agency"
 
 
 def env(name: str, default: str = "") -> str:
-    return os.getenv(name, default).strip()
+    value = os.getenv(name)
+    if value is not None:
+        return value.strip()
+    return get_secret(name, default).strip()
 
 
 def as_bool(value: str, default: bool = False) -> bool:

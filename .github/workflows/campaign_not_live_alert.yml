@@ -1,9 +1,8 @@
 name: Sync Supermetrics and Send Campaign Alert
 
 on:
-  schedule:
-    # 7:30 AM NZST / 8:30 AM NZDT, after the observed Supermetrics refresh window.
-    - cron: "30 19 * * *"
+  # Production scheduling is handled by Cloud Scheduler and the
+  # campaign-alert-chain Cloud Run Job. Keep this as a manual fallback.
   workflow_dispatch:
 
 permissions:

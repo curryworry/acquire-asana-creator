@@ -57,10 +57,10 @@ Deployment creates the `supermetrics-bigquery-sync` Cloud Run job. It can be que
 from Admin in Ops Center or run manually from
 `.github/workflows/supermetrics_bigquery_sync.yml`.
 
-The scheduled `.github/workflows/campaign_not_live_alert.yml` workflow runs at
-`19:30 UTC` (`07:30 NZST` / `08:30 NZDT`) on New Zealand weekdays. It waits for the
-Supermetrics sync job to finish successfully before generating and sending the alert
-digest, so the alert always reads the newly synchronized destination tables.
+The `campaign-alert-chain` Cloud Run Job runs at `08:30 Pacific/Auckland` on New
+Zealand weekdays. It completes and validates the Supermetrics synchronization before
+generating the alert digest, so the alert never runs against a failed copy. The GitHub
+workflow remains available as a manual fallback only.
 
 Required secret values in `streamlit-secrets-toml`:
 
@@ -91,8 +91,8 @@ The script covers:
 - `ENDED_BUT_IMPRESSIONS`
 
 Behavior:
-- Runs at `18:00` UTC daily.
-- Script only executes at `06:00` on weekdays in `Pacific/Auckland`, unless `ALERT_FORCE_RUN=true`.
+- Runs at `08:30 Pacific/Auckland` on weekdays through Cloud Scheduler.
+- Synchronizes and validates Supermetrics data before evaluating alerts.
 - Stores each run in `supermetrics_data.live_alert_snapshots`.
 - Sends one digest email with CSV attachments.
 - Email includes one dashboard URL: `https://ops.acquire.agency`.
@@ -169,6 +169,7 @@ Script:
 - `scripts/load_qa_video_on_trademe.py`
 
 Behavior:
+- Runs daily at 9 AM `America/New_York` through Cloud Scheduler.
 - Pulls the latest Gmail attachment where the subject contains `TradeMe On Video - Last 7 Days`.
 - Parses the DV360 CSV campaign/impressions rows.
 - Overwrites `supermetrics_data.qa_video_on_trademe`.
