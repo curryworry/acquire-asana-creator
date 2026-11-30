@@ -122,8 +122,11 @@ Script:
 
 Production schedule:
 - Cloud Run Job: `daily-trafficking`
-- Cloud Scheduler: `daily-trafficking-1330-et`
-- `1:30 PM` daily in `America/New_York`
+- Primary Cloud Scheduler: `daily-trafficking-1330-et` at `1:30 PM` daily in `America/New_York`.
+- Recovery Cloud Scheduler: `daily-trafficking-backup-1530-et` at `3:30 PM` daily in `America/New_York`.
+- The recovery run exits without sending an email when the primary run already processed the report.
+- Both Scheduler jobs retry invocation failures five times with exponential backoff; the Cloud Run Job retries task failures twice.
+- Cloud Monitoring emails `ashwin@acquirenz.com` when either Scheduler invocation or the Cloud Run execution fails.
 - The GitHub Actions workflow is retained for manual fallback runs only.
 
 Flow:
