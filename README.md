@@ -120,6 +120,12 @@ Workflow file:
 Script:
 - `scripts/daily_trafficking_dry_run.py`
 
+Production schedule:
+- Cloud Run Job: `daily-trafficking`
+- Cloud Scheduler: `daily-trafficking-1330-et`
+- `1:30 PM` daily in `America/New_York`
+- The GitHub Actions workflow is retained for manual fallback runs only.
+
 Flow:
 1. Pull latest matching Gmail attachment.
 2. Parse trafficking file (`.tsv`, `.csv`, `.xls`, `.xlsx`).
@@ -127,6 +133,8 @@ Flow:
 4. Check dedupe in Asana projects using `JobNumber`.
 5. Email summary and CSV attachments to `REPORT_EMAIL_TO`.
 6. In live mode only, mark source email as read and add Gmail label `processed` (also used if the configured label is blank).
+
+If no matching unprocessed email exists, the scheduled job logs a successful skip and exits without sending a summary. Gmail authentication errors, unsupported attachments, invalid report data, and BigQuery or Asana failures still fail the job.
 
 In the Ops Center, checking `Dry run (preview only)` runs a dry run; unchecking it runs live. This selection overrides the backend `DRY_RUN_MODE` setting for that manual run. Scheduled runs continue to use their configured setting. Dry runs send the report and sync BigQuery, but leave the source email's read status and labels unchanged.
 

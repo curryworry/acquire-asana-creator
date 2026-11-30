@@ -13,6 +13,10 @@ class GmailError(Exception):
     pass
 
 
+class GmailNoMessagesError(GmailError):
+    """Raised when a Gmail search has no messages to process."""
+
+
 @dataclass
 class GmailAttachment:
     filename: str
@@ -60,7 +64,7 @@ class GmailInboxClient:
         )
         messages = resp.get("messages", [])
         if not messages:
-            raise GmailError(f"No inbox emails found for query: {search_query}")
+            raise GmailNoMessagesError(f"No inbox emails found for query: {search_query}")
 
         normalized_exts = tuple(ext.lower() for ext in allowed_extensions)
 

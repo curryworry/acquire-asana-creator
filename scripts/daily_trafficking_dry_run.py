@@ -12,7 +12,8 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from asana_client import AsanaClient, AsanaError
-from gmail_client import GmailAttachment, GmailError, GmailInboxClient
+from api.config import get_secret
+from gmail_client import GmailAttachment, GmailError, GmailInboxClient, GmailNoMessagesError
 from trafficking_bigquery import (
     DEFAULT_BUY_ENHANCED_VIEW,
     DEFAULT_DATASET,
@@ -40,7 +41,10 @@ GID_RE = re.compile(r"^\d+$")
 
 
 def env(name: str, default: str = "") -> str:
-    return os.getenv(name, default).strip()
+    value = os.getenv(name)
+    if value is not None:
+        return value.strip()
+    return get_secret(name, default).strip()
 
 
 def split_csv(value: str) -> List[str]:
@@ -127,12 +131,16 @@ def main() -> int:
         user_id=gmail_user,
     )
 
-    attachment = inbox.fetch_latest_attachment(
-        subject_contains=subject_contains,
-        allowed_extensions=(".tsv", ".csv", ".xls", ".xlsx"),
-        query=search_query,
-        max_messages=20,
-    )
+    try:
+        attachment = inbox.fetch_latest_attachment(
+            subject_contains=subject_contains,
+            allowed_extensions=(".tsv", ".csv", ".xls", ".xlsx"),
+            query=search_query,
+            max_messages=20,
+        )
+    except GmailNoMessagesError as exc:
+        print(f"SKIP: No new trafficking email to process. {exc}")
+        return 0
 
     df = clean_dataframe(read_table_from_attachment(attachment, skip_top_rows=skip_top_rows))
 

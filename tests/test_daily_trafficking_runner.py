@@ -10,6 +10,22 @@ from scripts import daily_trafficking_dry_run as runner
 
 
 class SourceEmailProcessingTests(unittest.TestCase):
+    def test_no_new_email_is_a_successful_noop(self):
+        env = {name: "123" for name in (
+            "ASANA_ACCESS_TOKEN", "ASANA_WORKSPACE_GID", "ASANA_PROJECT_GID",
+            "ASANA_DEDUPE_PROJECT_GIDS", "GMAIL_CLIENT_ID", "GMAIL_CLIENT_SECRET",
+            "GMAIL_REFRESH_TOKEN", "REPORT_EMAIL_TO",
+        )}
+        with patch.dict(os.environ, env, clear=True), patch.object(runner, "GmailInboxClient") as inbox_type:
+            inbox = inbox_type.return_value
+            inbox.fetch_latest_attachment.side_effect = runner.GmailNoMessagesError("No inbox emails found")
+            output = StringIO()
+            with redirect_stdout(output):
+                self.assertEqual(runner.main(), 0)
+
+        self.assertIn("SKIP: No new trafficking email to process", output.getvalue())
+        inbox.send_email.assert_not_called()
+
     def test_only_live_run_marks_email_processed_after_sending_report(self):
         for dry_run in ("true", "false"):
             with self.subTest(dry_run=dry_run), ExitStack() as stack:

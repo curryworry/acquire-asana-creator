@@ -32,6 +32,11 @@ jobs:
         uses: google-github-actions/setup-gcloud@v3
 
       - name: Deploy to Cloud Run
+        env:
+          REPORT_EMAIL_TO: ${{ secrets.REPORT_EMAIL_TO }}
+          DRY_RUN_MODE: ${{ secrets.DRY_RUN_MODE }}
+          DEFAULT_ASSIGNEE_GID: ${{ secrets.DEFAULT_ASSIGNEE_GID }}
+          DASH_ASSIGNEE_GID: ${{ secrets.DASH_ASSIGNEE_GID }}
         run: |
           gcloud run deploy acquire-ops \
             --project ops-control-center-503319 \
@@ -50,6 +55,22 @@ jobs:
             --project ops-control-center-503319 \
             --region australia-southeast1 \
             --format='value(status.imageDigest)')"
+
+          REPORT_EMAIL_TO="${REPORT_EMAIL_TO:-ashwin@acquirenz.com}"
+          DRY_RUN_MODE="${DRY_RUN_MODE:-false}"
+
+          gcloud run jobs deploy daily-trafficking \
+            --project ops-control-center-503319 \
+            --region australia-southeast1 \
+            --image "$IMAGE" \
+            --service-account acquire-ops-runner@ops-control-center-503319.iam.gserviceaccount.com \
+            --command python \
+            --args scripts/daily_trafficking_dry_run.py \
+            --task-timeout 1800 \
+            --max-retries 2 \
+            --set-env-vars "REPORT_EMAIL_TO=${REPORT_EMAIL_TO},DRY_RUN_MODE=${DRY_RUN_MODE},DEFAULT_ASSIGNEE_GID=${DEFAULT_ASSIGNEE_GID},DASH_ASSIGNEE_GID=${DASH_ASSIGNEE_GID},BQ_PROJECT_ID=sm-test-391201,BQ_DATASET=supermetrics_data,BQ_TRAFFICKING_TABLE=TRAFFICKING_REPORT,BQ_BUY_ENHANCED_VIEW=BUY_DATA_ENHANCED,BQ_MASTER_ENHANCED_VIEW=MASTER_ENHANCED,GMAIL_PROCESSED_LABEL=processed" \
+            --set-secrets STREAMLIT_SECRETS_TOML=streamlit-secrets-toml:latest \
+            --quiet
 
           gcloud run jobs deploy qa-missing-inclusion-list \
             --project ops-control-center-503319 \
