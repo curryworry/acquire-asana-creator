@@ -27,6 +27,7 @@ from api.dashboard_service import (
     alerts_dashboard,
     bq_context,
     create_report_token,
+    data_freshness_dashboard,
     decode_report_token,
     enqueue_snooze_actions,
     ensure_control_tables,
@@ -81,6 +82,14 @@ def ensure_control_tables_on_startup() -> None:
 @app.get("/api/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/api/data-freshness")
+def data_freshness(_: dict[str, str] = Depends(current_user)) -> dict[str, str]:
+    try:
+        return data_freshness_dashboard()
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
 @app.get("/api/auth/me", response_model=UserResponse)

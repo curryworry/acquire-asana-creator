@@ -20,6 +20,7 @@ from api.config import REPO_ROOT, get_secret
 
 DEFAULT_BQ_PROJECT_ID = "sm-test-391201"
 DEFAULT_BQ_DATASET = "supermetrics_data"
+DELIVERY_TABLE_NAME = "BLEND_BLEND_5_1_2"
 MARGIN_VIEW_NAME = "margin_dashboard"
 ALERT_TYPE_NOT_LIVE = "NOT_LIVE"
 ALERT_TYPE_STOPPED_IMPRESSIONS = "STOPPED_IMPRESSIONS"
@@ -150,6 +151,25 @@ def bq_context() -> tuple[bigquery.Client, str, str]:
         return bigquery.Client(project=project_id or info.get("project_id"), credentials=creds), project_id, dataset
 
     return bigquery.Client(project=project_id), project_id, dataset
+
+
+def data_freshness_dashboard() -> dict[str, str]:
+    client, project_id, dataset = bq_context()
+    table_id = f"{project_id}.{dataset}.{DELIVERY_TABLE_NAME}"
+    row = next(
+        iter(
+            client.query(
+                f"SELECT MAX(DATE) AS last_data_date FROM `{table_id}`"
+            ).result()
+        )
+    )
+    table = client.get_table(table_id)
+    modified = table.modified
+    return {
+        "last_updated_at": modified.astimezone(timezone.utc).isoformat() if modified else "",
+        "last_data_date": str(row["last_data_date"] or ""),
+        "source_table": table_id,
+    }
 
 
 def table_fqn(project_id: str, dataset: str, table: str) -> str:

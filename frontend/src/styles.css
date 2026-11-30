@@ -309,6 +309,48 @@ button:disabled {
   justify-content: flex-end;
 }
 
+.page-header-side {
+  display: grid;
+  gap: 10px;
+  justify-items: end;
+  min-width: min(100%, 360px);
+}
+
+.data-freshness {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(145px, 1fr));
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255, 252, 245, 0.82);
+  box-shadow: 0 7px 20px rgba(44, 54, 49, 0.06);
+}
+
+.data-freshness > div {
+  display: grid;
+  gap: 3px;
+  padding: 9px 12px;
+}
+
+.data-freshness > div + div {
+  border-left: 1px solid var(--line);
+}
+
+.data-freshness span {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.data-freshness strong {
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
 .ghost-button,
 .primary-button,
 .dock-button,
@@ -2207,6 +2249,20 @@ tr.not-live-row.snoozed-row td {
 
   .page-header {
     display: grid;
+  }
+
+  .page-header-side {
+    justify-items: start;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .data-freshness {
+    width: 100%;
+  }
+
+  .header-actions {
+    justify-content: flex-start;
   }
 
   .metric-strip {

@@ -17,7 +17,6 @@ import {
   Eye,
   Filter,
   Gauge,
-  LayoutDashboard,
   Loader2,
   Lock,
   LogOut,
@@ -59,6 +58,8 @@ type ReportPayload = {
 type ReportCreateResponse = { token: string; job_number: string; share_url: string };
 type ReportDateRange = { startDate: string; endDate: string };
 type ApiRefreshOptions = { silent?: boolean };
+type DataFreshnessPayload = { last_updated_at: string; last_data_date: string; source_table: string };
+type DataFreshnessState = DataFreshnessPayload & { loading: boolean; error: string; refresh: () => Promise<void> };
 type RowUpdater = (rows: AnyRow[]) => AnyRow[];
 type SortDirection = "asc" | "desc";
 type SortState = { key: string; direction: SortDirection } | null;
@@ -143,6 +144,14 @@ const EMPTY_ALERT_COUNTS: Record<AlertSection, number> = {
   ENDED_BUT_IMPRESSIONS: 0
 };
 const API_CACHE = new Map<string, ApiEnvelope<AnyRow>>();
+const DataFreshnessContext = React.createContext<DataFreshnessState>({
+  last_updated_at: "",
+  last_data_date: "",
+  source_table: "",
+  loading: true,
+  error: "",
+  refresh: async () => undefined
+});
 const OPS_LOADING_STAGES = [
   "Loading ops data",
   "Querying BigQuery",
@@ -459,6 +468,41 @@ function useApiRows<T extends AnyRow>(path: string, enabled = true) {
   return { rows, meta, loading, hasLoaded, error, refresh, updateRows };
 }
 
+function useDataFreshness(enabled: boolean): DataFreshnessState {
+  const [payload, setPayload] = React.useState<DataFreshnessPayload>({
+    last_updated_at: "",
+    last_data_date: "",
+    source_table: ""
+  });
+  const [loading, setLoading] = React.useState(enabled);
+  const [error, setError] = React.useState("");
+
+  const refresh = React.useCallback(async () => {
+    if (!enabled) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    try {
+      setPayload(await apiFetch<DataFreshnessPayload>("/api/data-freshness"));
+      setError("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Freshness unavailable");
+    } finally {
+      setLoading(false);
+    }
+  }, [enabled]);
+
+  React.useEffect(() => {
+    void refresh();
+    if (!enabled) return undefined;
+    const interval = window.setInterval(() => void refresh(), 120_000);
+    return () => window.clearInterval(interval);
+  }, [enabled, refresh]);
+
+  return { ...payload, loading, error, refresh };
+}
+
 function useOpsBootstrap(enabled: boolean) {
   const [alertRows, setAlertRows] = React.useState<AnyRow[]>([]);
   const [alertMeta, setAlertMeta] = React.useState<Record<string, string>>({});
@@ -695,6 +739,7 @@ function App() {
   const [alertStatus, setAlertStatus] = React.useState("OPEN");
   const [alertPage, setAlertPage] = React.useState(1);
   const deferredAlertQuery = React.useDeferredValue(alertQuery);
+  const dataFreshness = useDataFreshness(Boolean(token));
   const opsData = useOpsBootstrap(Boolean(token));
   const alertsData = opsData.alerts;
   const goingLiveSoonData = opsData.goingLiveSoon;
@@ -777,7 +822,8 @@ function App() {
   }
 
   return (
-    <div className="app-shell">
+    <DataFreshnessContext.Provider value={dataFreshness}>
+      <div className="app-shell">
       <aside className="sidebar">
         <div className="brand-block">
           <img className="brand-logo" src={acquireSidebarLogoUrl} alt="Acquire" />
@@ -931,7 +977,8 @@ function App() {
           </>
         )}
       </main>
-    </div>
+      </div>
+    </DataFreshnessContext.Provider>
   );
 }
 
@@ -1160,15 +1207,18 @@ function ReportingBetaPage() {
           <h1>Client report generator</h1>
           <p>Create client-facing campaign report links from the same data used by pacing and alerts.</p>
         </div>
-        <div className="header-actions">
-          <button className="ghost-button" disabled={!localReportUrl} onClick={() => { if (localReportUrl) window.location.href = localReportUrl; }}>
-            <Eye size={16} />
-            Preview report
-          </button>
-          <button className="primary-button" onClick={() => setModalOpen(true)}>
-            <Plus size={16} />
-            New report
-          </button>
+        <div className="page-header-side">
+          <DataFreshnessStamp />
+          <div className="header-actions">
+            <button className="ghost-button" disabled={!localReportUrl} onClick={() => { if (localReportUrl) window.location.href = localReportUrl; }}>
+              <Eye size={16} />
+              Preview report
+            </button>
+            <button className="primary-button" onClick={() => setModalOpen(true)}>
+              <Plus size={16} />
+              New report
+            </button>
+          </div>
         </div>
       </header>
 
@@ -1605,7 +1655,57 @@ function ReportTrendChart({ points }: { points: AnyRow[] }) {
   );
 }
 
-function PageHeader(props: { eyebrow: string; title: string; subtitle: string; loading: boolean; onRefresh: () => void; onDownload?: () => void }) {
+function formatLastUpdated(value: string) {
+  if (!value) return "Unavailable";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  return new Intl.DateTimeFormat("en-NZ", {
+    timeZone: "Pacific/Auckland",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short"
+  }).format(parsed);
+}
+
+function formatLastDataDate(value: string) {
+  if (!value) return "Unavailable";
+  const parsed = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) return value;
+  return new Intl.DateTimeFormat("en-NZ", {
+    timeZone: "UTC",
+    day: "numeric",
+    month: "short",
+    year: "numeric"
+  }).format(parsed);
+}
+
+function DataFreshnessStamp() {
+  const freshness = React.useContext(DataFreshnessContext);
+  const loadingLabel = freshness.loading && !freshness.last_updated_at ? "Loading…" : "Unavailable";
+  return (
+    <div className="data-freshness" title={freshness.source_table || freshness.error || "Delivery data freshness"}>
+      <div>
+        <span>Last updated</span>
+        <strong>{freshness.last_updated_at ? formatLastUpdated(freshness.last_updated_at) : loadingLabel}</strong>
+      </div>
+      <div>
+        <span>Last data date</span>
+        <strong>{freshness.last_data_date ? formatLastDataDate(freshness.last_data_date) : loadingLabel}</strong>
+      </div>
+    </div>
+  );
+}
+
+function PageHeader(props: { eyebrow: string; title: string; subtitle: string; loading: boolean; onRefresh?: () => void | Promise<void>; onDownload?: () => void }) {
+  const freshness = React.useContext(DataFreshnessContext);
+  async function refreshPage() {
+    if (props.onRefresh) await props.onRefresh();
+    await freshness.refresh();
+  }
+
   return (
     <header className="page-header">
       <div>
@@ -1613,12 +1713,17 @@ function PageHeader(props: { eyebrow: string; title: string; subtitle: string; l
         <h1>{props.title}</h1>
         <p>{props.subtitle}</p>
       </div>
-      <div className="header-actions">
-        {props.onDownload && <button className="ghost-button" onClick={props.onDownload}><Download size={16} /> CSV</button>}
-        <button className="ghost-button" onClick={props.onRefresh} disabled={props.loading}>
-          {props.loading ? <Loader2 className="spin" size={16} /> : <RefreshCcw size={16} />}
-          Refresh
-        </button>
+      <div className="page-header-side">
+        <DataFreshnessStamp />
+        <div className="header-actions">
+          {props.onDownload && <button className="ghost-button" onClick={props.onDownload}><Download size={16} /> CSV</button>}
+          {props.onRefresh && (
+            <button className="ghost-button" onClick={() => void refreshPage()} disabled={props.loading}>
+              {props.loading ? <Loader2 className="spin" size={16} /> : <RefreshCcw size={16} />}
+              Refresh
+            </button>
+          )}
+        </div>
       </div>
     </header>
   );
@@ -3672,11 +3777,16 @@ function JobDetailsPage() {
           <h1>Job details</h1>
           <p>Look up a complete booking by job number, or inspect one exact line item using its OUR_REF.</p>
         </div>
-        {rows.length > 0 && (
-          <button className="ghost-button" onClick={() => downloadCsv(`job-details-${lookupValue.trim()}.csv`, rows)}>
-            <Download size={16} /> Export all fields
-          </button>
-        )}
+        <div className="page-header-side">
+          <DataFreshnessStamp />
+          {rows.length > 0 && (
+            <div className="header-actions">
+              <button className="ghost-button" onClick={() => downloadCsv(`job-details-${lookupValue.trim()}.csv`, rows)}>
+                <Download size={16} /> Export all fields
+              </button>
+            </div>
+          )}
+        </div>
       </header>
 
       <form className="job-lookup-panel" onSubmit={(event) => void search(event)}>
@@ -4070,9 +4180,12 @@ function AutomationOutput({ result }: { result: AutomationResult | null }) {
 function PlaceholderPage({ title, body }: { title: string; body: string }) {
   return (
     <section className="placeholder">
-      <LayoutDashboard size={36} />
-      <h1>{title}</h1>
-      <p>{body}</p>
+      <PageHeader
+        eyebrow="Acquire Ops"
+        title={title}
+        subtitle={body}
+        loading={false}
+      />
     </section>
   );
 }

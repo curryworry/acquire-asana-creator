@@ -1,8 +1,9 @@
 import unittest
-from datetime import date
+from datetime import date, datetime, timezone
+from types import SimpleNamespace
 from unittest.mock import patch
 
-from api.dashboard_service import going_live_soon_dashboard, job_details_dashboard
+from api.dashboard_service import data_freshness_dashboard, going_live_soon_dashboard, job_details_dashboard
 
 
 class _QueryResult:
@@ -21,6 +22,26 @@ class _Client:
     def query(self, query_text):
         self.query_text = query_text
         return _QueryResult(self.rows)
+
+
+class _FreshnessClient(_Client):
+    def get_table(self, table_id):
+        self.table_id = table_id
+        return SimpleNamespace(modified=datetime(2026, 11, 30, 1, 31, 26, tzinfo=timezone.utc))
+
+
+class DataFreshnessDashboardTests(unittest.TestCase):
+    def test_returns_delivery_table_modified_time_and_latest_data_date(self) -> None:
+        client = _FreshnessClient([{"last_data_date": date(2026, 11, 29)}])
+
+        with patch("api.dashboard_service.bq_context", return_value=(client, "project", "dataset")):
+            payload = data_freshness_dashboard()
+
+        self.assertEqual(payload["last_updated_at"], "2026-11-30T01:31:26+00:00")
+        self.assertEqual(payload["last_data_date"], "2026-11-29")
+        self.assertEqual(payload["source_table"], "project.dataset.BLEND_BLEND_5_1_2")
+        self.assertIn("MAX(DATE)", client.query_text)
+        self.assertEqual(client.table_id, "project.dataset.BLEND_BLEND_5_1_2")
 
 
 class GoingLiveSoonDashboardTests(unittest.TestCase):
