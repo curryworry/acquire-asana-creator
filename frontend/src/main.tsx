@@ -2115,7 +2115,7 @@ function PacingPage(props: {
     ["START_DATE", "Start"],
     ["END_DATE", "End"],
     ["TIME_PROGRESS_RATIO", "Time progress"],
-    ["GOAL_DELIVERY", "Goal delivery"],
+    ["GOAL_DELIVERY", "Total target"],
     ["GOAL_TYPE", "Target type"],
     ["EXPECTED_DELIVERY_TO_DATE", "Expected delivery to date"],
     ["ACTUAL_DELIVERY", "Actual delivery to date"],
