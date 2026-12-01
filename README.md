@@ -57,10 +57,16 @@ Deployment creates the `supermetrics-bigquery-sync` Cloud Run job. It can be que
 from Admin in Ops Center or run manually from
 `.github/workflows/supermetrics_bigquery_sync.yml`.
 
+The `supermetrics-sync-0730-nz` Cloud Scheduler job runs the synchronization every
+day, including weekends, at `07:30 Pacific/Auckland`. Scheduler invocation failures
+are retried five times with exponential backoff. Cloud Monitoring emails the Ops
+notification channel if either the Scheduler invocation or Cloud Run execution fails.
+
 The `campaign-alert-chain` Cloud Run Job runs at `08:30 Pacific/Auckland` on New
 Zealand weekdays. It completes and validates the Supermetrics synchronization before
-generating the alert digest, so the alert never runs against a failed copy. The GitHub
-workflow remains available as a manual fallback only.
+generating the alert digest, so the alert never runs against a failed copy. This
+weekday validation is separate from the daily import and is intentionally retained as
+a safety check. The GitHub workflow remains available as a manual fallback only.
 
 Required secret values in `streamlit-secrets-toml`:
 
