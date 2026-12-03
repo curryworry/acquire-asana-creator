@@ -11,6 +11,10 @@ from api.config import get_auth_users, get_secret
 
 
 TOKEN_TTL_SECONDS = 60 * 60 * 12
+DEFAULT_CAMPAIGN_INTELLIGENCE_USERS = {
+    "ashwin@acquirenz.com",
+    "zane@acquirenz.com",
+}
 
 
 def auth_required() -> bool:
@@ -19,6 +23,16 @@ def auth_required() -> bool:
 
 def auth_enabled() -> bool:
     return bool(get_auth_users())
+
+
+def campaign_intelligence_allowed(user: dict[str, str]) -> bool:
+    configured = get_secret("CAMPAIGN_INTELLIGENCE_ALLOWED_USERS", "").strip()
+    allowed = {
+        value.strip().lower()
+        for value in configured.split(",")
+        if value.strip()
+    } if configured else DEFAULT_CAMPAIGN_INTELLIGENCE_USERS
+    return str(user.get("username", "")).strip().lower() in allowed
 
 
 def _session_secret() -> str:
@@ -94,4 +108,13 @@ def current_user(authorization: Annotated[str | None, Header()] = None) -> dict[
     user = decode_token(authorization.removeprefix("Bearer ").strip())
     if user["username"] not in users:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User access has been revoked.")
+    return user
+
+
+def campaign_intelligence_user(user: dict[str, str] = Depends(current_user)) -> dict[str, str]:
+    if not campaign_intelligence_allowed(user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Campaign Intelligence access is restricted.",
+        )
     return user

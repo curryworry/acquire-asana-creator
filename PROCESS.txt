@@ -58,7 +58,8 @@ Step-by-step process
 - Source subtask due date:
   StartDate (converted to YYYY-MM-DD)
 - Source subtask description:
-  Special requirements, trafficking instructions, and net cost from OurCost
+  Flight dates in YYYY-MM-DD format (StartDate to EndDate), units, rating method, net cost,
+  special requirements, and trafficking instructions
 
 8) Build control subtasks (new business rules)
 - For each parent, find earliest source subtask due date.

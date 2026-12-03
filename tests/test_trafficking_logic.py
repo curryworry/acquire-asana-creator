@@ -58,6 +58,9 @@ class TraffickingLogicTests(unittest.TestCase):
                     "TraffickingInstructions": "Use the supplied tracking tags",
                     "OurCost": "$1,250.00",
                     "StartDate": "2026-06-15",
+                    "EndDate": "2026-07-15",
+                    "NumUnits": "125,000",
+                    "RatingMethod": "CPM",
                 },
                 {
                     "CampaignName": "Campaign A",
@@ -70,6 +73,9 @@ class TraffickingLogicTests(unittest.TestCase):
                     "TraffickingInstructions": "",
                     "OurCost": "800",
                     "StartDate": "2026-06-18",
+                    "EndDate": "2026-06-30",
+                    "NumUnits": "10",
+                    "RatingMethod": "Flat",
                 },
             ]
         )
@@ -86,15 +92,21 @@ class TraffickingLogicTests(unittest.TestCase):
         source_rows = [row for row in rows if row["subtask_kind"] == "source"]
         self.assertEqual(
             source_rows[0]["subtask_notes"],
+            "Flight dates (YYYY-MM-DD): 2026-06-15 to 2026-07-15\n"
+            "Units: 125,000\n"
+            "Rating method: CPM\n"
+            "Net cost: $1,250.00\n\n"
             "Special requirements:\nTarget adults in Canterbury\n\n"
-            "Trafficking instructions:\nUse the supplied tracking tags\n\n"
-            "Net cost: $1,250.00",
+            "Trafficking instructions:\nUse the supplied tracking tags",
         )
         self.assertEqual(
             source_rows[1]["subtask_notes"],
+            "Flight dates (YYYY-MM-DD): 2026-06-18 to 2026-06-30\n"
+            "Units: 10\n"
+            "Rating method: Flat\n"
+            "Net cost: 800\n\n"
             "Special requirements:\n\n\n"
-            "Trafficking instructions:\n\n\n"
-            "Net cost: 800",
+            "Trafficking instructions:\n",
         )
         self.assertTrue(
             all(row["subtask_notes"] == "" for row in rows if row["subtask_kind"] != "source")

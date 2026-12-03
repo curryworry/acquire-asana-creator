@@ -16,6 +16,7 @@ class UserResponse(BaseModel):
     auth_enabled: bool
     username: str | None = None
     display_name: str | None = None
+    campaign_intelligence_access: bool = False
 
 
 class SnoozeActionRequest(BaseModel):
@@ -51,3 +52,9 @@ class AutomationRunResponse(BaseModel):
 
 class ReportCreateRequest(BaseModel):
     job_number: str
+
+
+class CampaignClaimReviewRequest(BaseModel):
+    action: str
+    note: str = ""
+    corrected_summary: str = ""

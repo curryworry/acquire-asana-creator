@@ -5,7 +5,20 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from api.auth import auth_enabled, auth_required, create_token, current_user, verify_password
+from api.auth import (
+    auth_enabled,
+    auth_required,
+    campaign_intelligence_allowed,
+    campaign_intelligence_user,
+    create_token,
+    current_user,
+    verify_password,
+)
+from api.campaign_intelligence_service import (
+    campaign_intelligence_for_job,
+    ensure_campaign_intelligence_tables,
+    review_campaign_claim,
+)
 from api.automation_service import (
     campaign_alert_defaults,
     daily_trafficking_defaults,
@@ -43,6 +56,7 @@ from api.dashboard_service import (
 from api.qa_service import missing_inclusion_dashboard, video_on_trademe_dashboard
 from api.schemas import (
     AutomationRunResponse,
+    CampaignClaimReviewRequest,
     CampaignAlertRunRequest,
     DailyTraffickingRunRequest,
     DismissActionRequest,
@@ -77,6 +91,7 @@ FRONTEND_DIST = REPO_ROOT / "frontend" / "dist"
 def ensure_control_tables_on_startup() -> None:
     client, project_id, dataset = bq_context()
     ensure_control_tables(client, project_id, dataset)
+    ensure_campaign_intelligence_tables(client, project_id, dataset)
 
 
 @app.get("/api/health")
@@ -98,6 +113,7 @@ def me(user: dict[str, str] = Depends(current_user)) -> UserResponse:
         auth_enabled=auth_enabled(),
         username=user.get("username"),
         display_name=user.get("display_name"),
+        campaign_intelligence_access=campaign_intelligence_allowed(user),
     )
 
 
@@ -173,6 +189,39 @@ def automation_job_details(
 ) -> dict:
     try:
         return job_details_dashboard(lookup_type, value)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.get("/api/campaign-intelligence/jobs/{job_number}")
+def campaign_intelligence_job(
+    job_number: str,
+    _: dict[str, str] = Depends(campaign_intelligence_user),
+) -> dict:
+    try:
+        return campaign_intelligence_for_job(job_number)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/api/campaign-intelligence/claims/{claim_id}/review")
+def campaign_intelligence_review_claim(
+    claim_id: str,
+    payload: CampaignClaimReviewRequest,
+    user: dict[str, str] = Depends(campaign_intelligence_user),
+) -> dict:
+    try:
+        return review_campaign_claim(
+            claim_id=claim_id,
+            action=payload.action,
+            actor=user.get("username", ""),
+            note=payload.note,
+            corrected_summary=payload.corrected_summary,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:

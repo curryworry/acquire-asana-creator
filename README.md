@@ -235,6 +235,51 @@ Each successful report run upserts the latest values by `OurRef` into
 date window are retained. `BUY_DATA_ENHANCED` joins those latest-known details
 to Buy Data, and `MASTER_ENHANCED` adds delivery data.
 
+## Campaign Intelligence Pilot
+
+The Job Details page includes a restricted Outlook intelligence area for campaign
+decisions, changes, actions, deadlines, and blockers. The API stores extracted
+claims separately from booking data and keeps an append-only verification history.
+
+Access is enforced in both the UI and API. Configure a comma-separated allowlist:
+
+```text
+CAMPAIGN_INTELLIGENCE_ALLOWED_USERS=ashwin@acquirenz.com,zane@acquirenz.com
+```
+
+If the setting is omitted, those two pilot users are allowed by default.
+
+### Outlook ingestion
+
+The pilot reads `ashwin@acquirenz.com` directly through the connected Outlook
+connector and retains only messages addressed to or copied to:
+
+- `wtp@acquirenz.com`
+- `enterprise@acquirenz.com`
+
+The connector is read-only for this workflow: it does not mark, move, forward, or
+delete mail. It supports the pilot backfill and validates the extraction logic
+without forwarding messages to another mailbox.
+
+The deployment also defines a read-only `outlook-campaign-intelligence-sync`
+Cloud Run job using `scripts/sync_outlook_campaign_intelligence.py`. This is the
+production path once the tenant approves the registered Microsoft app. The first
+live run backfills 90 days; later runs use a Microsoft Graph delta cursor.
+
+Production job settings:
+
+- `MS_GRAPH_TENANT_ID`
+- `MS_GRAPH_CLIENT_ID`
+- `MS_GRAPH_REFRESH_TOKEN` (Secret Manager; never commit it)
+
+Optional settings:
+
+- `OUTLOOK_CAMPAIGN_MAILBOX` defaults to `ashwin@acquirenz.com`
+- `OUTLOOK_CAMPAIGN_FOLDER` defaults to `inbox`
+- `OUTLOOK_CAMPAIGN_ALIASES` defaults to the two addresses above
+- `OUTLOOK_CAMPAIGN_BACKFILL_DAYS` defaults to `90`
+- `OUTLOOK_CAMPAIGN_DRY_RUN` defaults to `true`
+
 ## Asana Naming Rules
 
 - Parent task name: `CampaignName (JobNumber)`

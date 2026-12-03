@@ -188,12 +188,22 @@ def build_subtask_blueprints(trafficking_df: pd.DataFrame) -> Dict[Tuple[str, st
         trafficking_instructions = str(row.get("TraffickingInstructions", "")).strip()
         our_cost = str(row.get("OurCost", "")).strip()
         start_date_raw = str(row.get("StartDate", "")).strip()
+        end_date_raw = str(row.get("EndDate", "")).strip()
+        num_units = str(row.get("NumUnits", "")).strip()
+        rating_method = str(row.get("RatingMethod", "")).strip()
+
+        start_date = as_due_on(start_date_raw) or start_date_raw
+        end_date = as_due_on(end_date_raw) or end_date_raw
+        flight_dates = " to ".join(value for value in (start_date, end_date) if value)
 
         subtask_name = f"({our_ref}) {property_value} - {location_value}: {ad_unit_value}".strip()
         subtask_notes = (
+            f"Flight dates (YYYY-MM-DD): {flight_dates}\n"
+            f"Units: {num_units}\n"
+            f"Rating method: {rating_method}\n"
+            f"Net cost: {our_cost}\n\n"
             f"Special requirements:\n{special_requirements}\n\n"
-            f"Trafficking instructions:\n{trafficking_instructions}\n\n"
-            f"Net cost: {our_cost}"
+            f"Trafficking instructions:\n{trafficking_instructions}"
         )
         by_campaign_job.setdefault((campaign_name, job_number), []).append(
             {
