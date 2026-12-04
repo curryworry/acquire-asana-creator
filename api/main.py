@@ -15,9 +15,11 @@ from api.auth import (
     verify_password,
 )
 from api.campaign_intelligence_service import (
+    action_inbox,
     campaign_intelligence_for_job,
     ensure_campaign_intelligence_tables,
     review_campaign_claim,
+    update_campaign_action,
 )
 from api.automation_service import (
     campaign_alert_defaults,
@@ -56,6 +58,7 @@ from api.dashboard_service import (
 from api.qa_service import missing_inclusion_dashboard, video_on_trademe_dashboard
 from api.schemas import (
     AutomationRunResponse,
+    CampaignActionUpdateRequest,
     CampaignClaimReviewRequest,
     CampaignAlertRunRequest,
     DailyTraffickingRunRequest,
@@ -221,6 +224,43 @@ def campaign_intelligence_review_claim(
             actor=user.get("username", ""),
             note=payload.note,
             corrected_summary=payload.corrected_summary,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.get("/api/campaign-intelligence/actions")
+def campaign_intelligence_actions(
+    status: str = Query(default="ACTIVE"),
+    query: str = Query(default=""),
+    job_number: str = Query(default=""),
+    limit: int = Query(default=250, ge=1, le=500),
+    _: dict[str, str] = Depends(campaign_intelligence_user),
+) -> dict:
+    try:
+        return action_inbox(status=status, query_text=query, job_number=job_number, limit=limit)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.patch("/api/campaign-intelligence/actions/{action_id}")
+def campaign_intelligence_update_action(
+    action_id: str,
+    payload: CampaignActionUpdateRequest,
+    user: dict[str, str] = Depends(campaign_intelligence_user),
+) -> dict:
+    try:
+        return update_campaign_action(
+            action_id=action_id,
+            actor=user.get("username", ""),
+            status=payload.status,
+            owner=payload.owner,
+            due_at=payload.due_at,
+            priority=payload.priority,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

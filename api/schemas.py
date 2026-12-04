@@ -58,3 +58,10 @@ class CampaignClaimReviewRequest(BaseModel):
     action: str
     note: str = ""
     corrected_summary: str = ""
+
+
+class CampaignActionUpdateRequest(BaseModel):
+    status: str | None = None
+    owner: str | None = None
+    due_at: str | None = None
+    priority: str | None = None

@@ -148,12 +148,13 @@ def upsert_outlook_messages(
     if not records:
         return 0
     staging_name = f"{MESSAGES_TABLE}_staging_{uuid.uuid4().hex}"
+    staging_id = f"{project_id}.{dataset}.{staging_name}"
     staging_fqn = table_fqn(project_id, dataset, staging_name)
     target_fqn = table_fqn(project_id, dataset, MESSAGES_TABLE)
-    staging_table = bigquery.Table(staging_fqn, schema=message_table_schema())
+    staging_table = bigquery.Table(staging_id, schema=message_table_schema())
     client.create_table(staging_table)
     try:
-        client.load_table_from_json(records, staging_fqn).result()
+        client.load_table_from_json(records, staging_id).result()
         columns = [field.name for field in message_table_schema()]
         updates = ",\n    ".join(
             f"{column} = S.{column}"
@@ -174,7 +175,7 @@ VALUES ({insert_values})
 """
         ).result()
     finally:
-        client.delete_table(staging_fqn, not_found_ok=True)
+        client.delete_table(staging_id, not_found_ok=True)
     return len(records)
 
 

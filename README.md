@@ -237,9 +237,9 @@ to Buy Data, and `MASTER_ENHANCED` adds delivery data.
 
 ## Campaign Intelligence Pilot
 
-The Job Details page includes a restricted Outlook intelligence area for campaign
-decisions, changes, actions, deadlines, and blockers. The API stores extracted
-claims separately from booking data and keeps an append-only verification history.
+The Job Details page includes a restricted Outlook intelligence area for the campaign's
+living brief and operational state. The API stores extracted claims separately from
+booking data and keeps an append-only verification history.
 
 Access is enforced in both the UI and API. Configure a comma-separated allowlist:
 
@@ -279,6 +279,27 @@ Optional settings:
 - `OUTLOOK_CAMPAIGN_ALIASES` defaults to the two addresses above
 - `OUTLOOK_CAMPAIGN_BACKFILL_DAYS` defaults to `90`
 - `OUTLOOK_CAMPAIGN_DRY_RUN` defaults to `true`
+
+### Living intelligence and Action Inbox
+
+Campaign Intelligence stays inside Job Details and groups current Outlook-derived
+claims into client objectives, tracking/KPIs, decisions, preferences, open questions,
+changes, actions, deadlines, blockers, assets, and assumptions. Each claim retains its
+source email, evidence excerpt, confidence, and verification state. Corrections,
+rejections, and superseded facts remain available in the history drawer.
+
+Operational claim types (`ACTION`, `DEADLINE`, `BLOCKER`, and `OPEN_QUESTION`) fan out
+to the cross-job Action Inbox. Uncertain items begin in `NEEDS_VERIFICATION`; verified
+items begin in `OPEN` and can move through `IN_PROGRESS`, `DONE`, or `DISMISSED`. This
+queue is stored in Ops Center and does not create or update Asana tasks.
+
+API routes:
+
+- `GET /api/campaign-intelligence/jobs/{job_number}` returns current claims, grouped
+  summary data, actions, and review history.
+- `POST /api/campaign-intelligence/claims/{claim_id}/review` reviews a claim.
+- `GET /api/campaign-intelligence/actions` lists the cross-job Action Inbox.
+- `PATCH /api/campaign-intelligence/actions/{action_id}` updates an action.
 
 ## Asana Naming Rules
 

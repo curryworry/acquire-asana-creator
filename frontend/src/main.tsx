@@ -125,6 +125,15 @@ type IntelligenceClaim = {
   field_name?: string;
   current_value?: string;
   proposed_value?: string;
+  item_status?: string;
+  priority?: string;
+  owner?: string;
+  due_at?: string;
+  evidence_excerpt?: string;
+  reasoning?: string;
+  first_seen_at?: string;
+  last_confirmed_at?: string;
+  supersedes_claim_id?: string;
   source_subject?: string;
   source_sender_name?: string;
   source_sender_email?: string;
@@ -146,27 +155,37 @@ type IntelligenceHistoryEvent = {
 type IntelligencePayload = {
   claims: IntelligenceClaim[];
   history: IntelligenceHistoryEvent[];
-  meta: { job_number: string; claim_count: number; needs_verification: number; history_count: number };
+  actions: CampaignAction[];
+  current_summary: Record<string, IntelligenceClaim[]>;
+  meta: { job_number: string; claim_count: number; needs_verification: number; history_count: number; action_count: number };
 };
-type TicketStatus = "review" | "ready" | "created" | "ignored";
-type TicketItem = {
-  id: string;
-  sender: string;
-  senderEmail: string;
-  received: string;
-  subject: string;
-  preview: string;
-  request: string;
+type CampaignActionStatus = "NEEDS_VERIFICATION" | "OPEN" | "IN_PROGRESS" | "DONE" | "DISMISSED";
+type CampaignAction = {
+  action_id: string;
+  claim_id: string;
+  job_number: string;
+  title: string;
+  detail?: string;
   category: string;
-  priority: "High" | "Medium" | "Low";
-  assignee: string;
-  due: string;
-  confidence: number;
-  status: TicketStatus;
-  reasoning: string;
-  asanaId?: string;
+  status: CampaignActionStatus;
+  priority?: string;
+  owner?: string;
+  due_at?: string;
+  confidence?: number;
+  evidence_excerpt?: string;
+  reasoning?: string;
+  source_subject?: string;
+  source_sender_name?: string;
+  source_sender_email?: string;
+  source_received_at?: string;
+  source_web_link?: string;
+  asana_task_gid?: string;
+  asana_task_url?: string;
 };
-
+type ActionInboxPayload = {
+  actions: CampaignAction[];
+  meta: { total: number; needs_verification: number; open: number; done: number };
+};
 const TOKEN_KEY = "acquire_ops_token";
 const ADMIN_USERNAME = "ashwin@acquirenz.com";
 const DELIVERY_PACING_HELP = "Delivery pacing shows how the campaign is doing against expected delivery. A delivery pacing of 50% means that the campaign is only delivering 50% of the goal impressions/clicks/views that it should be delivering to hit the target. Delivery pacing should be above 100% to hit the campaign goal";
@@ -262,90 +281,6 @@ const REPORT_POINTS = [
   { day: "Sep 18", impressions: 2.42, clicks: 25.8 },
   { day: "Sep 19", impressions: 2.34, clicks: 25.1 }
 ];
-const TICKET_ITEMS: TicketItem[] = [
-  {
-    id: "mail-1042",
-    sender: "Mia Thompson",
-    senderEmail: "mia.thompson@tourismnewzealand.com",
-    received: "8 min ago",
-    subject: "Please update the Spring campaign launch date",
-    preview: "Hi team, the client has moved the Spring campaign launch to 5 November. Could you update the trafficking plan and confirm once the new dates are in place?",
-    request: "Update the Spring campaign launch date to 5 November and confirm completion",
-    category: "Campaign change",
-    priority: "High",
-    assignee: "Digital Ops",
-    due: "Tomorrow",
-    confidence: 96,
-    status: "ready",
-    reasoning: "Contains a direct request, a specific date, and asks for confirmation when complete."
-  },
-  {
-    id: "mail-1041",
-    sender: "Caleb Wright",
-    senderEmail: "caleb@acquirenz.com",
-    received: "24 min ago",
-    subject: "Missing creative for AU video line items",
-    preview: "We are still missing the 15-second cutdown for the AU video line items. Can someone chase the agency before 3pm so we do not miss trafficking today?",
-    request: "Chase the agency for the missing AU 15-second video cutdown",
-    category: "Creative required",
-    priority: "High",
-    assignee: "Sophie Chen",
-    due: "Today, 3:00 PM",
-    confidence: 93,
-    status: "ready",
-    reasoning: "Explicit action, owner context, dependency, and a same-day deadline are present."
-  },
-  {
-    id: "mail-1039",
-    sender: "Nina Patel",
-    senderEmail: "nina.patel@client.co.nz",
-    received: "51 min ago",
-    subject: "Re: October performance summary",
-    preview: "Thanks for sending this through. The video result looks lower than expected—are we able to add a short explanation before this goes to leadership?",
-    request: "Add an explanation for the lower video result to the October summary",
-    category: "Reporting",
-    priority: "Medium",
-    assignee: "Account team",
-    due: "Unclear",
-    confidence: 78,
-    status: "review",
-    reasoning: "Likely actionable, but the requested owner and deadline are missing. Human review is recommended."
-  },
-  {
-    id: "mail-1038",
-    sender: "Microsoft Advertising",
-    senderEmail: "news@email.microsoftadvertising.com",
-    received: "1 hr ago",
-    subject: "Your weekly advertising insights are ready",
-    preview: "See this week's product recommendations and industry insights selected for your business.",
-    request: "No action detected",
-    category: "Newsletter",
-    priority: "Low",
-    assignee: "—",
-    due: "—",
-    confidence: 99,
-    status: "ignored",
-    reasoning: "Bulk newsletter language with no direct request, operational dependency, or deadline."
-  },
-  {
-    id: "mail-1036",
-    sender: "Jordan Lee",
-    senderEmail: "jordan.lee@agency.com",
-    received: "2 hrs ago",
-    subject: "Tracking tags approved — please publish",
-    preview: "The revised tracking tags have been approved. Please publish them across the live placements and let us know when the change is complete.",
-    request: "Publish the approved tracking tags across live placements",
-    category: "Tracking",
-    priority: "Medium",
-    assignee: "Digital Ops",
-    due: "Today",
-    confidence: 97,
-    status: "created",
-    reasoning: "Direct operational instruction with approval state and a request for completion confirmation.",
-    asanaId: "AS-4821"
-  }
-];
-
 class ApiError extends Error {
   status: number;
 
@@ -4121,12 +4056,22 @@ function JobDetailsPage({ canUseCampaignIntelligence }: { canUseCampaignIntellig
 }
 
 const INTELLIGENCE_CATEGORY_LABELS: Record<string, string> = {
+  CLIENT_OBJECTIVE: "Client objectives",
+  TRACKING_REQUIREMENT: "Tracking & KPIs",
   DECISION: "Decisions",
+  CLIENT_PREFERENCE: "Preferences & constraints",
+  OPEN_QUESTION: "Open questions",
   CHANGE: "Changes",
   ACTION: "Actions",
   DEADLINE: "Deadlines",
-  BLOCKER: "Blockers"
+  BLOCKER: "Blockers",
+  ASSET: "Assets & links",
+  ASSUMPTION: "Assumptions"
 };
+const INTELLIGENCE_CATEGORY_ORDER = [
+  "CLIENT_OBJECTIVE", "TRACKING_REQUIREMENT", "DECISION", "CLIENT_PREFERENCE",
+  "OPEN_QUESTION", "CHANGE", "ACTION", "DEADLINE", "BLOCKER", "ASSET", "ASSUMPTION"
+];
 
 function intelligenceStatusLabel(status: IntelligenceStatus | string) {
   if (status === "NEEDS_VERIFICATION") return "Needs verification";
@@ -4148,18 +4093,19 @@ function OutlookIntelligencePanel(props: {
   onOpenHistory: () => void;
 }) {
   const claims = props.payload?.claims || [];
-  const sortedClaims = [...claims].sort((left, right) => {
-    const leftReview = left.status === "NEEDS_VERIFICATION" ? 0 : 1;
-    const rightReview = right.status === "NEEDS_VERIFICATION" ? 0 : 1;
-    return leftReview - rightReview;
-  });
+  const currentClaims = claims.filter((claim) => claim.status === "NEEDS_VERIFICATION" || claim.status === "VERIFIED");
+  const categories = INTELLIGENCE_CATEGORY_ORDER
+    .map((category) => ({ category, claims: currentClaims.filter((claim) => claim.category === category) }))
+    .filter((group) => group.claims.length > 0);
+  const otherClaims = currentClaims.filter((claim) => !INTELLIGENCE_CATEGORY_ORDER.includes(claim.category));
+  if (otherClaims.length) categories.push({ category: "OTHER", claims: otherClaims });
   return (
     <section className="outlook-intelligence-panel">
       <header className="outlook-intelligence-head">
         <div>
           <div className="eyebrow">Outlook · Campaign intelligence</div>
-          <h2>Email decisions, changes, actions, deadlines, and blockers</h2>
-          <p>Claims remain separate from booking data until they are reviewed.</p>
+          <h2>The living brief from campaign email</h2>
+          <p>What the client wants, what changed, what was decided, and what still needs attention.</p>
         </div>
         <div className="outlook-intelligence-actions">
           {Boolean(props.payload?.meta.needs_verification) && (
@@ -4172,55 +4118,71 @@ function OutlookIntelligencePanel(props: {
       </header>
       {props.loading && <div className="state-box"><Loader2 className="spin" size={18} /> Loading Outlook intelligence...</div>}
       {props.error && <div className="state-box error"><AlertTriangle size={18} /> {props.error}</div>}
-      {!props.loading && !props.error && !claims.length && (
+      {!props.loading && !props.error && !currentClaims.length && (
         <div className="intelligence-empty">
           <Mail size={24} />
           <div><strong>No Outlook intelligence for this job yet</strong><span>The secure review area is ready. Claims will appear here once Outlook ingestion is connected.</span></div>
         </div>
       )}
-      {Boolean(sortedClaims.length) && (
-        <div className="intelligence-claims">
-          {sortedClaims.map((claim) => {
-            const reviewing = props.reviewingClaimId === claim.claim_id;
-            return (
-              <article className={`intelligence-claim ${claim.status.toLowerCase()}`} key={claim.claim_id}>
-                <div className="intelligence-claim-top">
-                  <span className="intelligence-category">{INTELLIGENCE_CATEGORY_LABELS[claim.category] || claim.category}</span>
-                  <span className={`intelligence-status ${claim.status.toLowerCase()}`}>
-                    {claim.status === "VERIFIED" ? <ShieldCheck size={14} /> : <AlertTriangle size={14} />}
-                    {intelligenceStatusLabel(claim.status)}
-                  </span>
-                </div>
-                <h3>{claim.summary}</h3>
-                {claim.detail && <p>{claim.detail}</p>}
-                {(claim.current_value || claim.proposed_value) && (
-                  <div className="intelligence-change-values">
-                    <span><small>Current</small><strong>{claim.current_value || "—"}</strong></span>
-                    <ArrowRight size={16} />
-                    <span><small>Proposed</small><strong>{claim.proposed_value || "—"}</strong></span>
-                  </div>
-                )}
-                <div className="intelligence-source">
-                  <span>{claim.source_sender_name || claim.source_sender_email || "Unknown sender"}</span>
-                  <span>{claim.source_subject || "Outlook message"}</span>
-                  <span>{intelligenceDate(claim.source_received_at)}</span>
-                  {typeof claim.confidence === "number" && <span>{Math.round(claim.confidence * (claim.confidence <= 1 ? 100 : 1))}% confidence</span>}
-                </div>
-                <div className="intelligence-claim-actions">
-                  {claim.source_web_link && <a className="ghost-button" href={claim.source_web_link} target="_blank" rel="noreferrer"><Eye size={15} /> View email</a>}
-                  {claim.status === "NEEDS_VERIFICATION" && (
-                    <>
-                      <button className="ghost-button" disabled={reviewing} onClick={() => props.onReview(claim, "correct")}>Correct</button>
-                      <button className="ghost-button danger" disabled={reviewing} onClick={() => props.onReview(claim, "reject")}>Reject</button>
-                      <button className="primary-button" disabled={reviewing} onClick={() => props.onReview(claim, "verify")}>
-                        {reviewing ? <Loader2 className="spin" size={15} /> : <Check size={15} />} Verify
-                      </button>
-                    </>
-                  )}
-                </div>
-              </article>
-            );
-          })}
+      {Boolean(categories.length) && (
+        <div className="intelligence-sections">
+          <div className="intelligence-overview">
+            <article><span>Current facts</span><strong>{currentClaims.length}</strong></article>
+            <article><span>Open actions</span><strong>{props.payload?.actions.filter((action) => ["OPEN", "IN_PROGRESS", "NEEDS_VERIFICATION"].includes(action.status)).length || 0}</strong></article>
+            <article className={props.payload?.meta.needs_verification ? "needs-review" : ""}><span>Needs verification</span><strong>{props.payload?.meta.needs_verification || 0}</strong></article>
+          </div>
+          {categories.map((group) => (
+            <section className="intelligence-section" key={group.category}>
+              <header><div><span className="eyebrow">Campaign intelligence</span><h3>{INTELLIGENCE_CATEGORY_LABELS[group.category] || group.category}</h3></div><span>{group.claims.length}</span></header>
+              <div className="intelligence-claims">
+                {group.claims.map((claim) => {
+                  const reviewing = props.reviewingClaimId === claim.claim_id;
+                  return (
+                    <article className={`intelligence-claim ${claim.status.toLowerCase()}`} key={claim.claim_id}>
+                      <div className="intelligence-claim-top">
+                        <span className="intelligence-category">{claim.item_status || (claim.category === "OPEN_QUESTION" ? "Open" : "Current")}</span>
+                        <span className={`intelligence-status ${claim.status.toLowerCase()}`}>
+                          {claim.status === "VERIFIED" ? <ShieldCheck size={14} /> : <AlertTriangle size={14} />}
+                          {intelligenceStatusLabel(claim.status)}
+                        </span>
+                      </div>
+                      <h3>{claim.summary}</h3>
+                      {claim.detail && <p>{claim.detail}</p>}
+                      {(claim.current_value || claim.proposed_value) && (
+                        <div className="intelligence-change-values">
+                          <span><small>Previous</small><strong>{claim.current_value || "—"}</strong></span>
+                          <ArrowRight size={16} />
+                          <span><small>Current / proposed</small><strong>{claim.proposed_value || "—"}</strong></span>
+                        </div>
+                      )}
+                      {(claim.owner || claim.due_at || claim.priority) && <div className="intelligence-operational-meta">
+                        {claim.owner && <span>Owner <strong>{claim.owner}</strong></span>}
+                        {claim.due_at && <span>Due <strong>{intelligenceDate(claim.due_at)}</strong></span>}
+                        {claim.priority && <span>Priority <strong>{intelligenceStatusLabel(claim.priority)}</strong></span>}
+                      </div>}
+                      {claim.evidence_excerpt && <blockquote className="intelligence-evidence">“{claim.evidence_excerpt}”</blockquote>}
+                      <div className="intelligence-source">
+                        <span>{claim.source_sender_name || claim.source_sender_email || "Unknown sender"}</span>
+                        <span>{claim.source_subject || "Outlook message"}</span>
+                        <span>{intelligenceDate(claim.source_received_at)}</span>
+                        {typeof claim.confidence === "number" && <span>{Math.round(claim.confidence * (claim.confidence <= 1 ? 100 : 1))}% confidence</span>}
+                      </div>
+                      <div className="intelligence-claim-actions">
+                        {claim.source_web_link && <a className="ghost-button" href={claim.source_web_link} target="_blank" rel="noreferrer"><Eye size={15} /> View email</a>}
+                        {claim.status === "NEEDS_VERIFICATION" && <>
+                          <button className="ghost-button" disabled={reviewing} onClick={() => props.onReview(claim, "correct")}>Correct</button>
+                          <button className="ghost-button danger" disabled={reviewing} onClick={() => props.onReview(claim, "reject")}>Reject</button>
+                          <button className="primary-button" disabled={reviewing} onClick={() => props.onReview(claim, "verify")}>
+                            {reviewing ? <Loader2 className="spin" size={15} /> : <Check size={15} />} Verify
+                          </button>
+                        </>}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
         </div>
       )}
     </section>
@@ -4296,7 +4258,9 @@ function IntelligencePreviewPage() {
         event_at: "2026-11-30T14:25:00Z"
       }
     ],
-    meta: { job_number: "9054", claim_count: 2, needs_verification: 1, history_count: 1 }
+    actions: [],
+    current_summary: {},
+    meta: { job_number: "9054", claim_count: 2, needs_verification: 1, history_count: 1, action_count: 0 }
   };
   return (
     <section className="job-details-page">
@@ -4599,64 +4563,91 @@ function AutomationOutput({ result }: { result: AutomationResult | null }) {
 }
 
 function TicketInboxPage() {
-  const [tickets, setTickets] = React.useState<TicketItem[]>(TICKET_ITEMS);
-  const [selectedId, setSelectedId] = React.useState(TICKET_ITEMS[0].id);
-  const [filter, setFilter] = React.useState<"all" | TicketStatus>("all");
+  const [payload, setPayload] = React.useState<ActionInboxPayload | null>(null);
+  const [selectedId, setSelectedId] = React.useState("");
+  const [filter, setFilter] = React.useState<"ACTIVE" | CampaignActionStatus | "ALL">("ACTIVE");
   const [query, setQuery] = React.useState("");
-  const [scanning, setScanning] = React.useState(false);
-  const [lastScan, setLastScan] = React.useState("Last scan 4 minutes ago");
-  const selected = tickets.find((ticket) => ticket.id === selectedId) || tickets[0];
+  const [loading, setLoading] = React.useState(true);
+  const [updating, setUpdating] = React.useState(false);
+  const [error, setError] = React.useState("");
+  const actions = payload?.actions || [];
+  const selected = actions.find((action) => action.action_id === selectedId) || actions[0];
   const normalizedQuery = query.trim().toLowerCase();
-  const filteredTickets = tickets.filter((ticket) => {
-    if (filter !== "all" && ticket.status !== filter) return false;
+  const filteredActions = actions.filter((action) => {
+    if (filter === "ACTIVE" && !["NEEDS_VERIFICATION", "OPEN", "IN_PROGRESS"].includes(action.status)) return false;
+    if (filter !== "ACTIVE" && filter !== "ALL" && action.status !== filter) return false;
     if (!normalizedQuery) return true;
-    return [ticket.sender, ticket.subject, ticket.request, ticket.category]
-      .some((value) => value.toLowerCase().includes(normalizedQuery));
+    return [action.job_number, action.title, action.detail, action.category, action.owner, action.source_subject]
+      .some((value) => String(value || "").toLowerCase().includes(normalizedQuery));
   });
-  const counts = tickets.reduce<Record<TicketStatus, number>>((total, ticket) => {
-    total[ticket.status] += 1;
-    return total;
-  }, { review: 0, ready: 0, created: 0, ignored: 0 });
 
-  function updateStatus(status: TicketStatus) {
-    setTickets((current) => current.map((ticket) => ticket.id === selected.id
-      ? { ...ticket, status, asanaId: status === "created" ? ticket.asanaId || `AS-${4822 + current.length}` : ticket.asanaId }
-      : ticket));
+  const loadActions = React.useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const result = await apiFetch<ActionInboxPayload>("/api/campaign-intelligence/actions?status=ALL");
+      setPayload(result);
+      setSelectedId((current) => current || result.actions[0]?.action_id || "");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Action Inbox failed to load.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  React.useEffect(() => { void loadActions(); }, [loadActions]);
+
+  async function updateStatus(status: CampaignActionStatus) {
+    if (!selected) return;
+    setUpdating(true);
+    setError("");
+    try {
+      const updated = await apiFetch<CampaignAction>(`/api/campaign-intelligence/actions/${encodeURIComponent(selected.action_id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status })
+      });
+      setPayload((current) => current ? {
+        ...current,
+        actions: current.actions.map((action) => action.action_id === updated.action_id ? updated : action)
+      } : current);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Action status failed to update.");
+    } finally {
+      setUpdating(false);
+    }
   }
 
-  function scanInbox() {
-    setScanning(true);
-    window.setTimeout(() => {
-      setScanning(false);
-      setLastScan("Inbox is up to date");
-    }, 850);
-  }
+  const statusCounts = actions.reduce<Record<CampaignActionStatus, number>>((counts, action) => {
+    counts[action.status] += 1;
+    return counts;
+  }, { NEEDS_VERIFICATION: 0, OPEN: 0, IN_PROGRESS: 0, DONE: 0, DISMISSED: 0 });
+  const activeCount = statusCounts.NEEDS_VERIFICATION + statusCounts.OPEN + statusCounts.IN_PROGRESS;
 
   return (
     <section className="ticket-page">
       <header className="page-header ticket-header">
         <div>
-          <div className="eyebrow">Outlook → AI triage → Asana</div>
+          <div className="eyebrow">Outlook → AI triage → Ops Center</div>
           <h1>Action inbox</h1>
-          <p>Turn actionable emails into structured work without making the team read every thread twice.</p>
+          <p>One queue for requests, open questions, deadlines, approvals, and blockers across every campaign.</p>
         </div>
         <div className="page-header-side">
           <DataFreshnessStamp />
           <div className="header-actions">
-            <span className="ticket-sync-state"><span /> {lastScan}</span>
-            <button className="primary-button" onClick={scanInbox} disabled={scanning}>
-              {scanning ? <Loader2 className="spin" size={16} /> : <RefreshCcw size={16} />}
-              {scanning ? "Scanning Outlook" : "Scan inbox"}
+            <span className="ticket-sync-state"><span /> Live campaign action queue</span>
+            <button className="primary-button" onClick={() => void loadActions()} disabled={loading}>
+              {loading ? <Loader2 className="spin" size={16} /> : <RefreshCcw size={16} />}
+              {loading ? "Refreshing" : "Refresh"}
             </button>
           </div>
         </div>
       </header>
 
       <div className="ticket-metrics">
-        <article><span>Emails scanned today</span><strong>128</strong><small>Shared Ops mailbox</small></article>
-        <article><span>Actionable</span><strong>17</strong><small>13.3% of email</small></article>
-        <article className="needs-review"><span>Needs review</span><strong>{counts.review}</strong><small>Below 85% confidence</small></article>
-        <article className="created"><span>Created in Asana</span><strong>12</strong><small>0 duplicates</small></article>
+        <article><span>Active</span><strong>{activeCount}</strong><small>Needs attention now</small></article>
+        <article><span>Open</span><strong>{statusCounts.OPEN}</strong><small>Verified and ready</small></article>
+        <article className="needs-review"><span>Needs verification</span><strong>{statusCounts.NEEDS_VERIFICATION}</strong><small>Held behind review gate</small></article>
+        <article className="created"><span>Completed</span><strong>{statusCounts.DONE}</strong><small>Retained in history</small></article>
       </div>
 
       <div className="ticket-flow" aria-label="Email processing flow">
@@ -4666,8 +4657,10 @@ function TicketInboxPage() {
         <ArrowRight size={17} />
         <div><Eye size={18} /><span><b>3. Review gate</b><small>Check uncertain items</small></span></div>
         <ArrowRight size={17} />
-        <div><Check size={18} /><span><b>4. Asana</b><small>Create and link task</small></span></div>
+        <div><Check size={18} /><span><b>4. Ops Center</b><small>Track to resolution</small></span></div>
       </div>
+
+      {error && <div className="state-box error"><AlertTriangle size={18} /> {error}</div>}
 
       <div className="ticket-toolbar">
         <div className="searchbox">
@@ -4676,12 +4669,13 @@ function TicketInboxPage() {
         </div>
         <div className="segmented ticket-filters" aria-label="Filter action inbox">
           {([
-            ["all", "All", tickets.length],
-            ["review", "Review", counts.review],
-            ["ready", "Ready", counts.ready],
-            ["created", "Created", counts.created],
-            ["ignored", "Ignored", counts.ignored]
-          ] as Array<["all" | TicketStatus, string, number]>).map(([value, label, count]) => (
+            ["ACTIVE", "Active", activeCount],
+            ["NEEDS_VERIFICATION", "Verify", statusCounts.NEEDS_VERIFICATION],
+            ["OPEN", "Open", statusCounts.OPEN],
+            ["IN_PROGRESS", "In progress", statusCounts.IN_PROGRESS],
+            ["DONE", "Done", statusCounts.DONE],
+            ["ALL", "All", actions.length]
+          ] as Array<["ACTIVE" | CampaignActionStatus | "ALL", string, number]>).map(([value, label, count]) => (
             <button key={value} className={filter === value ? "active" : ""} onClick={() => setFilter(value)}>
               {label} <span>{count}</span>
             </button>
@@ -4692,75 +4686,74 @@ function TicketInboxPage() {
       <div className="ticket-workspace">
         <div className="ticket-queue" aria-label="Candidate tickets">
           <div className="ticket-queue-head">
-            <div><span className="eyebrow">Candidate tickets</span><strong>{filteredTickets.length} conversations</strong></div>
+            <div><span className="eyebrow">Campaign actions</span><strong>{filteredActions.length} items</strong></div>
             <SlidersHorizontal size={17} />
           </div>
           <div className="ticket-list">
-            {filteredTickets.map((ticket) => (
-              <button key={ticket.id} className={`ticket-card ${selected.id === ticket.id ? "selected" : ""}`} onClick={() => setSelectedId(ticket.id)}>
+            {filteredActions.map((action) => (
+              <button key={action.action_id} className={`ticket-card ${selected?.action_id === action.action_id ? "selected" : ""}`} onClick={() => setSelectedId(action.action_id)}>
                 <div className="ticket-card-top">
-                  <span className={`ticket-priority ${ticket.priority.toLowerCase()}`}>{ticket.priority}</span>
-                  <span>{ticket.received}</span>
+                  <span className={`ticket-priority ${(action.priority || "medium").toLowerCase()}`}>{intelligenceStatusLabel(action.priority || "MEDIUM")}</span>
+                  <span>Job {action.job_number}</span>
                 </div>
-                <strong>{ticket.subject}</strong>
-                <p>{ticket.request}</p>
+                <strong>{action.title}</strong>
+                <p>{action.detail || action.source_subject || "No additional detail"}</p>
                 <div className="ticket-card-meta">
-                  <span>{ticket.sender}</span>
-                  <span className={`ticket-status ${ticket.status}`}>{ticket.status === "review" ? "Needs review" : ticket.status}</span>
+                  <span>{action.owner || "Unassigned"}</span>
+                  <span className={`ticket-status ${action.status.toLowerCase()}`}>{intelligenceStatusLabel(action.status)}</span>
                 </div>
               </button>
             ))}
-            {!filteredTickets.length && <div className="ticket-empty">No tickets match this view.</div>}
+            {!loading && !filteredActions.length && <div className="ticket-empty">No actions match this view.</div>}
+            {loading && <div className="ticket-empty"><Loader2 className="spin" size={20} /> Loading campaign actions…</div>}
           </div>
         </div>
 
-        <article className="ticket-inspector">
+        {selected ? <article className="ticket-inspector">
           <div className="ticket-inspector-head">
             <div>
-              <span className="eyebrow">AI ticket draft</span>
-              <h2>{selected.subject}</h2>
+              <span className="eyebrow">Job {selected.job_number} · {INTELLIGENCE_CATEGORY_LABELS[selected.category] || selected.category}</span>
+              <h2>{selected.title}</h2>
             </div>
-            <span className={`ticket-confidence ${selected.confidence < 85 ? "review" : ""}`}>
-              {selected.confidence}% confidence
+            <span className={`ticket-confidence ${(selected.confidence || 0) < 0.85 ? "review" : ""}`}>
+              {typeof selected.confidence === "number" ? `${Math.round(selected.confidence * (selected.confidence <= 1 ? 100 : 1))}% confidence` : "Confidence unavailable"}
             </span>
           </div>
 
           <div className="email-source">
-            <div className="email-avatar">{selected.sender.split(" ").map((part) => part[0]).join("").slice(0, 2)}</div>
-            <div><strong>{selected.sender}</strong><span>{selected.senderEmail} · {selected.received}</span></div>
+            <div className="email-avatar">{(selected.source_sender_name || selected.source_sender_email || "Email").split(" ").map((part) => part[0]).join("").slice(0, 2)}</div>
+            <div><strong>{selected.source_sender_name || selected.source_sender_email || "Outlook source"}</strong><span>{selected.source_subject || "Source email"} · {intelligenceDate(selected.source_received_at)}</span></div>
             <Mail size={18} />
           </div>
-          <p className="email-preview">“{selected.preview}”</p>
+          <p className="email-preview">“{selected.evidence_excerpt || selected.detail || "No evidence excerpt was stored."}”</p>
 
           <div className="ticket-fields">
-            <label className="ticket-field-wide"><span>Suggested task</span><strong>{selected.request}</strong></label>
-            <label><span>Category</span><strong>{selected.category}</strong></label>
-            <label><span>Priority</span><strong>{selected.priority}</strong></label>
-            <label><span>Assignee</span><strong>{selected.assignee}</strong></label>
-            <label><span>Due</span><strong>{selected.due}</strong></label>
+            <label className="ticket-field-wide"><span>Action</span><strong>{selected.title}</strong></label>
+            <label><span>Status</span><strong>{intelligenceStatusLabel(selected.status)}</strong></label>
+            <label><span>Priority</span><strong>{intelligenceStatusLabel(selected.priority || "MEDIUM")}</strong></label>
+            <label><span>Owner</span><strong>{selected.owner || "Unassigned"}</strong></label>
+            <label><span>Due</span><strong>{selected.due_at ? intelligenceDate(selected.due_at) : "No deadline captured"}</strong></label>
           </div>
 
-          <div className="ticket-reasoning">
+          {selected.reasoning && <div className="ticket-reasoning">
             <Sparkles size={17} />
-            <div><strong>Why the AI classified this</strong><p>{selected.reasoning}</p></div>
-          </div>
+            <div><strong>Why this became an action</strong><p>{selected.reasoning}</p></div>
+          </div>}
 
-          {selected.status === "created" && (
-            <div className="ticket-created-banner"><Check size={17} /> Created in Asana as {selected.asanaId}</div>
-          )}
-          {selected.status === "ignored" && (
-            <div className="ticket-ignored-banner"><Minus size={17} /> Marked as not actionable</div>
-          )}
+          {selected.status === "DONE" && <div className="ticket-created-banner"><Check size={17} /> Completed and retained in campaign history</div>}
+          {selected.status === "DISMISSED" && <div className="ticket-ignored-banner"><Minus size={17} /> Dismissed as not actionable</div>}
 
           <div className="ticket-actions">
-            <button className="ghost-button" onClick={() => updateStatus("ignored")} disabled={selected.status === "ignored"}>Not actionable</button>
-            {selected.status === "review" && <button className="ghost-button" onClick={() => updateStatus("ready")}><Check size={16} /> Approve draft</button>}
-            <button className="primary-button" onClick={() => updateStatus("created")} disabled={selected.status === "created" || selected.status === "ignored"}>
-              <Plus size={16} /> Create in Asana
+            {selected.source_web_link && <a className="ghost-button" href={selected.source_web_link} target="_blank" rel="noreferrer"><Eye size={15} /> View email</a>}
+            <button className="ghost-button" onClick={() => void updateStatus("DISMISSED")} disabled={updating || selected.status === "DISMISSED"}>Not actionable</button>
+            {selected.status === "NEEDS_VERIFICATION" && <button className="ghost-button" onClick={() => void updateStatus("OPEN")} disabled={updating}><ShieldCheck size={16} /> Verify action</button>}
+            {selected.status === "OPEN" && <button className="ghost-button" onClick={() => void updateStatus("IN_PROGRESS")} disabled={updating}>Start work</button>}
+            <button className="primary-button" onClick={() => void updateStatus("DONE")} disabled={updating || selected.status === "DONE" || selected.status === "DISMISSED"}>
+              {updating ? <Loader2 className="spin" size={16} /> : <Check size={16} />} Mark done
             </button>
           </div>
-          <small className="ticket-safety-note"><ShieldCheck size={14} /> Prototype data. In production, low-confidence tickets stay behind a human review gate.</small>
-        </article>
+          <small className="ticket-safety-note"><ShieldCheck size={14} /> Unverified items are held from execution until Ashwin or Zane reviews them.</small>
+        </article> : <article className="ticket-inspector ticket-empty"><Inbox size={28} /> Select an action to inspect its evidence.</article>}
       </div>
     </section>
   );
